@@ -2,6 +2,7 @@ package com.example.expensetracker.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -28,6 +30,7 @@ import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TrendingDown
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.AlertDialog
@@ -75,6 +78,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private val TransferBlue = Color(0xFF0369A1)
+private val TransferBg = Color(0xFFE0F2FE)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExpenseScreen(viewModel: ExpenseViewModel) {
@@ -97,12 +103,12 @@ fun ExpenseScreen(viewModel: ExpenseViewModel) {
                 title = {
                     Column {
                         Text(
-                            "ExpenseFlow",
+                            text = "ExpenseFlow",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            "Personal Ledger",
+                            text = "Personal Ledger",
                             style = MaterialTheme.typography.labelMedium,
                             color = InkSecondary
                         )
@@ -117,7 +123,7 @@ fun ExpenseScreen(viewModel: ExpenseViewModel) {
                     ) {
                         IconButton(onClick = { CsvExporter.shareCsv(context, state.transactions) }) {
                             Icon(
-                                Icons.Default.Share,
+                                imageVector = Icons.Default.Share,
                                 contentDescription = "Export CSV",
                                 tint = CrimsonDeep
                             )
@@ -136,7 +142,7 @@ fun ExpenseScreen(viewModel: ExpenseViewModel) {
                 contentColor = Color.White,
                 shape = RoundedCornerShape(20.dp)
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Add Transaction")
+                Icon(imageVector = Icons.Default.Add, contentDescription = "Add Transaction")
             }
         }
     ) { padding ->
@@ -152,6 +158,8 @@ fun ExpenseScreen(viewModel: ExpenseViewModel) {
                     balance = state.balance,
                     income = state.totalIncome,
                     expense = state.totalExpense,
+                    cashBalance = state.cashBalance,
+                    bankBalance = state.bankBalance,
                     budget = state.monthlyBudget,
                     currency = currency,
                     onEditBudget = { showBudgetDialog = true }
@@ -163,7 +171,13 @@ fun ExpenseScreen(viewModel: ExpenseViewModel) {
                     value = state.searchQuery,
                     onValueChange = viewModel::setSearch,
                     placeholder = { Text("Search title, category, note", color = InkSecondary) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = InkSecondary) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            tint = InkSecondary
+                        )
+                    },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -179,10 +193,18 @@ fun ExpenseScreen(viewModel: ExpenseViewModel) {
             item {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
                 ) {
                     FilterMode.entries.forEach { mode ->
                         val selected = state.filterMode == mode
+                        val labelText = when (mode) {
+                            FilterMode.ALL -> "All"
+                            FilterMode.INCOME -> "Income"
+                            FilterMode.EXPENSE -> "Expense"
+                            FilterMode.TRANSFER -> "Transfer"
+                        }
                         FilterChip(
                             selected = selected,
                             onClick = { viewModel.setFilter(mode) },
@@ -195,7 +217,7 @@ fun ExpenseScreen(viewModel: ExpenseViewModel) {
                             ),
                             label = {
                                 Text(
-                                    mode.name.lowercase().replaceFirstChar { it.uppercase() },
+                                    text = labelText,
                                     fontWeight = FontWeight.Medium
                                 )
                             }
@@ -211,13 +233,13 @@ fun ExpenseScreen(viewModel: ExpenseViewModel) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "Recent Transactions",
+                        text = "Recent Transactions",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = InkPrimary
                     )
                     Text(
-                        "${state.transactions.size} items",
+                        text = "${state.transactions.size} items",
                         style = MaterialTheme.typography.labelLarge,
                         color = InkSecondary
                     )
@@ -268,6 +290,8 @@ private fun HeroBalanceCard(
     balance: Double,
     income: Double,
     expense: Double,
+    cashBalance: Double,
+    bankBalance: Double,
     budget: Double,
     currency: NumberFormat,
     onEditBudget: () -> Unit
@@ -293,7 +317,7 @@ private fun HeroBalanceCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "Net Balance",
+                    text = "Net Balance",
                     style = MaterialTheme.typography.labelLarge,
                     color = Color.White.copy(alpha = 0.85f)
                 )
@@ -303,7 +327,7 @@ private fun HeroBalanceCard(
                     modifier = Modifier.clickable(onClick = onEditBudget)
                 ) {
                     Text(
-                        "Budget: ${currency.format(budget)}",
+                        text = "Budget: ${currency.format(budget)}",
                         style = MaterialTheme.typography.labelMedium,
                         color = Color.White,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -312,7 +336,7 @@ private fun HeroBalanceCard(
             }
 
             Text(
-                currency.format(balance),
+                text = currency.format(balance),
                 style = MaterialTheme.typography.headlineLarge,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
@@ -339,6 +363,28 @@ private fun HeroBalanceCard(
                 )
             }
 
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Cash: ${currency.format(cashBalance)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontFamily = FontFamily.Monospace,
+                    color = Color.White.copy(alpha = 0.9f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "Bank/UPI: ${currency.format(bankBalance)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontFamily = FontFamily.Monospace,
+                    color = Color.White.copy(alpha = 0.9f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 LinearProgressIndicator(
                     progress = { progress },
@@ -350,7 +396,7 @@ private fun HeroBalanceCard(
                         .clip(RoundedCornerShape(50))
                 )
                 Text(
-                    "Budget used: ${(ratio * 100).toInt()}%  •  Tap budget pill to edit",
+                    text = "Budget used: ${(ratio * 100).toInt()}%  •  Tap budget pill to edit",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.85f)
                 )
@@ -379,9 +425,13 @@ private fun SummaryPill(
             Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
             Column {
-                Text(label, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
                 Text(
-                    amount,
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.8f)
+                )
+                Text(
+                    text = amount,
                     style = MaterialTheme.typography.bodyMedium,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.SemiBold,
@@ -402,8 +452,30 @@ private fun TransactionRowCard(
     onDelete: () -> Unit
 ) {
     val isIncome = item.type == TransactionType.INCOME
+    val isTransfer = item.type == TransactionType.TRANSFER
+
+    val badgeBg = when {
+        isTransfer -> TransferBg
+        isIncome -> IncomeBg
+        else -> ExpenseBg
+    }
+    val amountColor = when {
+        isTransfer -> TransferBlue
+        isIncome -> IncomeGreen
+        else -> ExpenseRed
+    }
+    val amountPrefix = when {
+        isTransfer -> "⇄ "
+        isIncome -> "+"
+        else -> "-"
+    }
     val dateText = remember(item.timestampMillis) {
         SimpleDateFormat("dd MMM", Locale.getDefault()).format(Date(item.timestampMillis))
+    }
+    val subtitle = if (isTransfer) {
+        "${item.paymentMethod} → ${item.toAccount} • $dateText"
+    } else {
+        "${item.category} • ${item.paymentMethod} • $dateText"
     }
 
     Card(
@@ -424,12 +496,12 @@ private fun TransactionRowCard(
                 modifier = Modifier
                     .size(46.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(if (isIncome) IncomeBg else ExpenseBg)
+                    .background(badgeBg)
             ) {
                 Icon(
-                    categoryIcon(item.category, item.paymentMethod),
+                    imageVector = categoryIcon(item),
                     contentDescription = null,
-                    tint = if (isIncome) IncomeGreen else ExpenseRed
+                    tint = amountColor
                 )
             }
 
@@ -437,7 +509,7 @@ private fun TransactionRowCard(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    item.title,
+                    text = item.title,
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = InkPrimary,
@@ -445,7 +517,7 @@ private fun TransactionRowCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    "${item.category} • ${item.paymentMethod} • $dateText",
+                    text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = InkSecondary,
                     maxLines = 1,
@@ -453,7 +525,7 @@ private fun TransactionRowCard(
                 )
                 if (item.note.isNotBlank()) {
                     Text(
-                        item.note,
+                        text = item.note,
                         style = MaterialTheme.typography.bodySmall,
                         color = InkSecondary,
                         maxLines = 1,
@@ -466,18 +538,18 @@ private fun TransactionRowCard(
 
             Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    (if (isIncome) "+" else "-") + currency.format(item.amount),
+                    text = amountPrefix + currency.format(item.amount),
                     style = MaterialTheme.typography.bodyMedium,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
-                    color = if (isIncome) IncomeGreen else ExpenseRed
+                    color = amountColor
                 )
                 IconButton(
                     onClick = onDelete,
                     modifier = Modifier.size(30.dp)
                 ) {
                     Icon(
-                        Icons.Default.DeleteOutline,
+                        imageVector = Icons.Default.DeleteOutline,
                         contentDescription = "Delete",
                         tint = InkSecondary,
                         modifier = Modifier.size(18.dp)
@@ -519,8 +591,9 @@ private fun BudgetEditDialog(
     )
 }
 
-private fun categoryIcon(category: String, paymentMethod: String): ImageVector {
-    val key = "$category $paymentMethod".lowercase()
+private fun categoryIcon(item: TransactionEntity): ImageVector {
+    if (item.type == TransactionType.TRANSFER) return Icons.Default.SwapHoriz
+    val key = "${item.category} ${item.paymentMethod}".lowercase()
     return when {
         "bank" in key || "pf" in key -> Icons.Default.AccountBalance
         "shop" in key || "saree" in key || "cloth" in key -> Icons.Default.ShoppingBag
