@@ -25,8 +25,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Search
@@ -44,7 +42,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -269,12 +266,7 @@ fun ExpenseScreen(viewModel: ExpenseViewModel) {
                 TransactionRowCard(
                     item = item,
                     currency = currency,
-                    onInspect = { inspecting = item },
-                    onEdit = {
-                        editing = item
-                        showAddEditSheet = true
-                    },
-                    onRequestDelete = { pendingDelete = item }
+                    onInspect = { inspecting = item }
                 )
             }
 
@@ -526,9 +518,7 @@ private fun SummaryPill(
 private fun TransactionRowCard(
     item: TransactionEntity,
     currency: NumberFormat,
-    onInspect: () -> Unit,
-    onEdit: () -> Unit,
-    onRequestDelete: () -> Unit
+    onInspect: () -> Unit
 ) {
     val isIncome = item.type == TransactionType.INCOME
     val isTransfer = item.type == TransactionType.TRANSFER
@@ -571,7 +561,6 @@ private fun TransactionRowCard(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Top row: Icon + Title/Meta + Amount
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -621,7 +610,6 @@ private fun TransactionRowCard(
                 )
             }
 
-            // Full-width Note Box (never clips beside actions)
             if (item.note.isNotBlank()) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -635,45 +623,6 @@ private fun TransactionRowCard(
                         color = InkPrimary.copy(alpha = 0.88f),
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
                     )
-                }
-            }
-
-            HorizontalDivider(color = Color(0xFFF1F5F9))
-
-            // Footer actions: explicit Edit & Delete (no accidental tap)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextButton(
-                    onClick = onEdit,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = null,
-                        tint = CrimsonDeep,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Edit", color = CrimsonDeep, fontWeight = FontWeight.Medium)
-                }
-
-                Spacer(modifier = Modifier.width(6.dp))
-
-                TextButton(
-                    onClick = onRequestDelete,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.DeleteOutline,
-                        contentDescription = null,
-                        tint = InkSecondary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Delete", color = InkSecondary, fontWeight = FontWeight.Medium)
                 }
             }
         }
