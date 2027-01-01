@@ -1,5 +1,6 @@
 package com.example.expensetracker.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Search
@@ -34,29 +36,40 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TrendingDown
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import com.example.expensetracker.data.TransactionEntity
 import com.example.expensetracker.data.TransactionType
 import com.example.expensetracker.util.CsvExporter
+import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -87,13 +101,18 @@ fun ExpenseScreen(viewModel: ExpenseViewModel) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val currency = remember { NumberFormat.getCurrencyInstance(Locale("en", "IN")) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
-    var showDialog by remember { mutableStateOf(false) }
+    var showAddEditSheet by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<TransactionEntity?>(null) }
+    var inspecting by remember { mutableStateOf<TransactionEntity?>(null) }
+    var pendingDelete by remember { mutableStateOf<TransactionEntity?>(null) }
     var showBudgetDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = SlateCanvas,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -136,7 +155,7 @@ fun ExpenseScreen(viewModel: ExpenseViewModel) {
             FloatingActionButton(
                 onClick = {
                     editing = null
-                    showDialog = true
+                    showAddEditSheet = true
                 },
                 containerColor = CrimsonAccent,
                 contentColor = Color.White,
@@ -250,11 +269,12 @@ fun ExpenseScreen(viewModel: ExpenseViewModel) {
                 TransactionRowCard(
                     item = item,
                     currency = currency,
-                    onClick = {
+                    onInspect = { inspecting = item },
+                    onEdit = {
                         editing = item
-                        showDialog = true
+                        showAddEditSheet = true
                     },
-                    onDelete = { viewModel.delete(item) }
+                    onRequestDelete = { pendingDelete = item }
                 )
             }
 
@@ -262,13 +282,71 @@ fun ExpenseScreen(viewModel: ExpenseViewModel) {
         }
     }
 
-    if (showDialog) {
+    if (inspecting != null) {
+        val current = inspecting!!
+        TransactionDetailSheet(
+            item = current,
+            currency = currency,
+            onDismiss = { inspecting = null },
+            onEdit = {
+                inspecting = null
+                editing = current
+                showAddEditSheet = true
+            },
+            onDelete = {
+                inspecting = null
+                pendingDelete = current
+            }
+        )
+    }
+
+    if (pendingDelete != null) {
+        val target = pendingDelete!!
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            containerColor = CardSurface,
+            title = { Text("Delete Transaction?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Remove \"${target.title}\" (${currency.format(target.amount)}) from your ledger? You can undo right after deleting."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingDelete = null
+                        viewModel.delete(target)
+                        scope.launch {
+                            val result = snackbarHostState.showSnackbar(
+                                message = "Deleted \"${target.title}\"",
+                                actionLabel = "Undo",
+                                duration = SnackbarDuration.Short
+                            )
+                            if (result == SnackbarResult.ActionPerformed) {
+                                viewModel.addOrUpdate(target.copy(id = 0L))
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ExpenseRed)
+                ) {
+                    Text("Delete", color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) {
+                    Text("Cancel", color = InkPrimary)
+                }
+            }
+        )
+    }
+
+    if (showAddEditSheet) {
         AddTransactionDialog(
             initial = editing,
-            onDismiss = { showDialog = false },
+            onDismiss = { showAddEditSheet = false },
             onSave = {
                 viewModel.addOrUpdate(it)
-                showDialog = false
+                showAddEditSheet = false
             }
         )
     }
@@ -448,8 +526,9 @@ private fun SummaryPill(
 private fun TransactionRowCard(
     item: TransactionEntity,
     currency: NumberFormat,
-    onClick: () -> Unit,
-    onDelete: () -> Unit
+    onInspect: () -> Unit,
+    onEdit: () -> Unit,
+    onRequestDelete: () -> Unit
 ) {
     val isIncome = item.type == TransactionType.INCOME
     val isTransfer = item.type == TransactionType.TRANSFER
@@ -470,90 +549,220 @@ private fun TransactionRowCard(
         else -> "-"
     }
     val dateText = remember(item.timestampMillis) {
-        SimpleDateFormat("dd MMM", Locale.getDefault()).format(Date(item.timestampMillis))
+        SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(Date(item.timestampMillis))
     }
     val subtitle = if (isTransfer) {
-        "${item.paymentMethod} → ${item.toAccount} • $dateText"
+        "${item.paymentMethod} → ${item.toAccount}"
     } else {
-        "${item.category} • ${item.paymentMethod} • $dateText"
+        "${item.category} • ${item.paymentMethod}"
     }
 
     Card(
-        onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
+        onClick = onInspect,
+        shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = CardSurface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(badgeBg)
+            // Top row: Icon + Title/Meta + Amount
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = categoryIcon(item),
-                    contentDescription = null,
-                    tint = amountColor
-                )
-            }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(badgeBg)
+                ) {
+                    Icon(
+                        imageVector = categoryIcon(item),
+                        contentDescription = null,
+                        tint = amountColor
+                    )
+                }
 
-            Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(12.dp))
 
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = InkPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = InkSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (item.note.isNotBlank()) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = item.note,
+                        text = item.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = InkPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "$subtitle • $dateText",
                         style = MaterialTheme.typography.bodySmall,
                         color = InkSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-            }
 
-            Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(8.dp))
 
-            Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = amountPrefix + currency.format(item.amount),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
                     color = amountColor
                 )
-                IconButton(
-                    onClick = onDelete,
-                    modifier = Modifier.size(30.dp)
+            }
+
+            // Full-width Note Box (never clips beside actions)
+            if (item.note.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = SlateCanvas,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = item.note,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontFamily = FontFamily.Monospace,
+                        color = InkPrimary.copy(alpha = 0.88f),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                    )
+                }
+            }
+
+            HorizontalDivider(color = Color(0xFFF1F5F9))
+
+            // Footer actions: explicit Edit & Delete (no accidental tap)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = onEdit,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = null,
+                        tint = CrimsonDeep,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Edit", color = CrimsonDeep, fontWeight = FontWeight.Medium)
+                }
+
+                Spacer(modifier = Modifier.width(6.dp))
+
+                TextButton(
+                    onClick = onRequestDelete,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.DeleteOutline,
-                        contentDescription = "Delete",
+                        contentDescription = null,
                         tint = InkSecondary,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(16.dp)
                     )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Delete", color = InkSecondary, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TransactionDetailSheet(
+    item: TransactionEntity,
+    currency: NumberFormat,
+    onDismiss: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val dateText = remember(item.timestampMillis) {
+        SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(item.timestampMillis))
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = CardSurface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = InkPrimary
+            )
+            Text(
+                text = currency.format(item.amount),
+                style = MaterialTheme.typography.headlineMedium,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                color = CrimsonDeep
+            )
+            Text("Type: ${item.type.name}", color = InkSecondary)
+            Text(
+                text = if (item.type == TransactionType.TRANSFER) {
+                    "Route: ${item.paymentMethod} → ${item.toAccount}"
+                } else {
+                    "Category: ${item.category} • Account: ${item.paymentMethod}"
+                },
+                color = InkSecondary
+            )
+            Text("Date: $dateText", color = InkSecondary)
+            if (item.note.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = SlateCanvas,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = item.note,
+                        fontFamily = FontFamily.Monospace,
+                        color = InkPrimary,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp, bottom = 16.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onDelete,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Delete", color = ExpenseRed)
+                }
+                Button(
+                    onClick = onEdit,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonAccent),
+                    modifier = Modifier.weight(1.3f)
+                ) {
+                    Text("Edit Entry", color = Color.White)
                 }
             }
         }
