@@ -13,13 +13,15 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-enum class FilterMode { ALL, INCOME, EXPENSE }
+enum class FilterMode { ALL, INCOME, EXPENSE, TRANSFER }
 
 data class ExpenseUiState(
     val transactions: List<TransactionEntity> = emptyList(),
     val totalIncome: Double = 0.0,
     val totalExpense: Double = 0.0,
     val balance: Double = 0.0,
+    val cashBalance: Double = 0.0,
+    val bankBalance: Double = 0.0,
     val monthlyBudget: Double = 25000.0,
     val filterMode: FilterMode = FilterMode.ALL,
     val searchQuery: String = ""
@@ -40,23 +42,47 @@ class ExpenseViewModel(app: Application) : AndroidViewModel(app) {
     ) { all, mode, query, budget ->
         val income = all.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
         val expense = all.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+
+        var cash = 0.0
+        var bank = 0.0
+
+        all.forEach { t ->
+            val fromIsCash = t.paymentMethod.equals("Cash", ignoreCase = true)
+            val toIsCash = t.toAccount.equals("Cash", ignoreCase = true)
+
+            when (t.type) {
+                TransactionType.INCOME -> if (fromIsCash) cash += t.amount else bank += t.amount
+                TransactionType.EXPENSE -> if (fromIsCash) cash -= t.amount else bank -= t.amount
+                TransactionType.TRANSFER -> {
+                    if (fromIsCash) cash -= t.amount else bank -= t.amount
+                    if (toIsCash) cash += t.amount else bank += t.amount
+                }
+            }
+        }
+
         val filtered = all.filter { item ->
             val matchesType = when (mode) {
                 FilterMode.ALL -> true
                 FilterMode.INCOME -> item.type == TransactionType.INCOME
                 FilterMode.EXPENSE -> item.type == TransactionType.EXPENSE
+                FilterMode.TRANSFER -> item.type == TransactionType.TRANSFER
             }
             val matchesQuery = query.isBlank() ||
                 item.title.contains(query, ignoreCase = true) ||
                 item.category.contains(query, ignoreCase = true) ||
-                item.note.contains(query, ignoreCase = true)
+                item.note.contains(query, ignoreCase = true) ||
+                item.paymentMethod.contains(query, ignoreCase = true) ||
+                item.toAccount.contains(query, ignoreCase = true)
             matchesType && matchesQuery
         }
+
         ExpenseUiState(
             transactions = filtered,
             totalIncome = income,
             totalExpense = expense,
             balance = income - expense,
+            cashBalance = cash,
+            bankBalance = bank,
             monthlyBudget = budget,
             filterMode = mode,
             searchQuery = query
