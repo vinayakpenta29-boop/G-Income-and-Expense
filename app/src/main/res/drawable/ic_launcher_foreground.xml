@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Crisp ledger card -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M33,31L75,31A4,4 0 0,1 79,35L79,73A4,4 0 0,1 75,77L33,77A4,4 0 0,1 29,73L29,35A4,4 0 0,1 33,31Z" />
+    <!-- Top accent bar -->
+    <path
+        android:fillColor="#980F30"
+        android:pathData="M33,31L75,31A4,4 0 0,1 79,35L79,41L29,41L29,35A4,4 0 0,1 33,31Z" />
+    <!-- Cash/transfer arrows inside card -->
+    <path
+        android:fillColor="#BE123C"
+        android:pathData="M41,51L61,51L61,47L69,53L61,59L61,55L41,55Z" />
+    <path
+        android:fillColor="#15803D"
+        android:pathData="M67,64L47,64L47,68L39,62L47,56L47,60L67,60Z" />
+</vector>
