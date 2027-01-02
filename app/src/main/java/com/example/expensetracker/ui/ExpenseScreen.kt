@@ -83,6 +83,8 @@ import androidx.compose.ui.unit.dp
 import com.example.expensetracker.data.TransactionEntity
 import com.example.expensetracker.data.TransactionType
 import com.example.expensetracker.util.CsvExporter
+import com.example.expensetracker.util.PdfExporter
+import com.example.expensetracker.util.StatementSummary
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -137,10 +139,25 @@ fun ExpenseScreen(viewModel: ExpenseViewModel) {
                         shadowElevation = 1.dp,
                         modifier = Modifier.padding(end = 12.dp)
                     ) {
-                        IconButton(onClick = { CsvExporter.shareCsv(context, state.transactions) }) {
+                        IconButton(
+                            onClick = {
+                                PdfExporter.sharePdf(
+                                    context = context,
+                                    items = state.transactions,
+                                    summary = StatementSummary(
+                                        balance = state.balance,
+                                        income = state.totalIncome,
+                                        expense = state.totalExpense,
+                                        cashBalance = state.cashBalance,
+                                        bankBalance = state.bankBalance,
+                                        monthlyBudget = state.monthlyBudget
+                                    )
+                                )
+                            }
+                        ) {
                             Icon(
                                 imageVector = Icons.Default.Share,
-                                contentDescription = "Export CSV",
+                                contentDescription = "Export PDF Statement",
                                 tint = CrimsonDeep
                             )
                         }
